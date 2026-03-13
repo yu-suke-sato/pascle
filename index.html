@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>オイラーの多面体定理 実験室</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: "Helvetica Neue", Arial, sans-serif; background-color: #f0f2f5; }
+        
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 320px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            pointer-events: auto;
+            transition: opacity 0.3s;
+        }
+
+        h1 { font-size: 16px; margin: 0 0 10px 0; color: #333; text-align: center; border-bottom: 2px solid #eee; padding-bottom: 5px; }
+
+        .tab-group {
+            display: flex;
+            pointer-events: auto;
+            background: rgba(255,255,255,0.8);
+            border-radius: 8px;
+            padding: 4px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 8px;
+            font-size: 13px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            border-radius: 6px;
+            color: #666;
+            font-weight: bold;
+        }
+        .tab-btn.active {
+            background: #fff;
+            color: #333;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .control-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 4px; font-weight: bold; font-size: 12px; color: #555; }
+        select { width: 100%; padding: 6px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; }
+
+        .mode-selector { display: flex; gap: 4px; margin-bottom: 10px; }
+        .mode-btn {
+            flex: 1;
+            padding: 6px 0;
+            border: 1px solid #ccc;
+            background: #fff;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 11px;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .mode-btn.active { color: white; border-color: transparent; font-weight: bold; }
+        .mode-btn[data-mode="vertex"].active { background-color: #e74c3c; } 
+        .mode-btn[data-mode="edge"].active { background-color: #2ecc71; }   
+        .mode-btn[data-mode="face"].active { background-color: #3498db; }   
+
+        .counter-row { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 14px; }
+        .counter-val { font-weight: bold; }
+        #val-v { color: #e74c3c; }
+        #val-e { color: #2ecc71; }
+        #val-f { color: #3498db; }
+
+        .formula-box {
+            margin-top: 10px;
+            padding: 8px;
+            background: #eee;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 16px;
+            font-weight: bold;
+            display: none;
+        }
+        .result-match { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .result-warning { background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+
+        .toggle-container { margin-top: 10px; padding-top: 5px; border-top: 1px solid #eee; }
+        .toggle-label { display: flex; align-items: center; cursor: pointer; font-size: 12px; }
+        .toggle-label input { margin-right: 6px; }
+
+        .action-btn {
+            width: 100%;
+            padding: 10px;
+            margin-top: 8px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            color: white;
+            transition: background 0.2s;
+            line-height: 1.4;
+        }
+        #reset-btn { background-color: #7f8c8d; }
+        #reset-btn:hover { background-color: #666; }
+        
+        #planar-btn { background-color: #9b59b6; position: relative; overflow: hidden; }
+        #planar-btn:hover { background-color: #8e44ad; }
+        #planar-btn.active { background-color: #8e44ad; box-shadow: inset 0 2px 5px rgba(0,0,0,0.2); }
+        
+        #learning-panel {
+            display: none;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #444;
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+        .proof-step {
+            margin-bottom: 12px;
+            padding-left: 10px;
+            border-left: 3px solid #3498db;
+        }
+        .proof-step strong { display: block; color: #2c3e50; margin-bottom: 2px; }
+
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #666;
+            font-size: 12px;
+            background: rgba(255,255,255,0.8);
+            padding: 10px;
+            border-radius: 8px;
+            pointer-events: none;
+        }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="ui-container">
+        <div class="tab-group">
+            <button class="tab-btn active" onclick="switchTab('experiment')">実験室</button>
+            <button class="tab-btn" onclick="switchTab('learning')">証明の考え方</button>
+        </div>
+
+        <div id="experiment-panel" class="panel">
+            <h1>オイラーの多面体定理</h1>
+            
+            <div class="control-group">
+                <label>多面体を選択</label>
+                <select id="shape-select">
+                    <option value="tetra">正四面体 (Tetrahedron)</option>
+                    <option value="cube" selected>正六面体 (Cube)</option>
+                    <option value="octa">正八面体 (Octahedron)</option>
+                    <option value="dodeca">正十二面体 (Dodecahedron)</option>
+                    <option value="icosa">正二十面体 (Icosahedron)</option>
+                </select>
+            </div>
+
+            <div class="mode-selector">
+                <div class="mode-btn active" data-mode="vertex">頂点 (V)</div>
+                <div class="mode-btn" data-mode="edge">辺 (E)</div>
+                <div class="mode-btn" data-mode="face">面 (F)</div>
+            </div>
+
+            <div class="counter-row">
+                <span>頂点の数 (V):</span>
+                <span id="val-v" class="counter-val">0</span>
+            </div>
+            <div class="counter-row">
+                <span>辺の数 (E):</span>
+                <span id="val-e" class="counter-val">0</span>
+            </div>
+            <div class="counter-row">
+                <span>面の数 (F):</span>
+                <span id="val-f" class="counter-val">0</span>
+            </div>
+
+            <button id="planar-btn" class="action-btn">平面グラフ化<br><small>(面を1つ削除して平面射影)</small></button>
+
+            <div class="toggle-container">
+                <label class="toggle-label">
+                    <input type="checkbox" id="toggle-formula"> 結果の式を表示
+                </label>
+            </div>
+
+            <div id="formula-display" class="formula-box">
+                V - E + F = 2
+            </div>
+
+            <button id="reset-btn" class="action-btn">リセット</button>
+        </div>
+
+        <div id="learning-panel" class="panel">
+            <h1>定理の証明（直観的理解）</h1>
+            <p>オイラーの多面体定理 (V-E+F=2) は、立体を「平面グラフ」に変形することで証明できます。</p>
+            
+            <div class="proof-step">
+                <strong>Step 1: 平面に広げる</strong>
+                多面体の面を1つ選び、それを取り除きます。残りの部分をゴム膜のように引き伸ばして平面にすると、辺や頂点のつながりを保ったまま平らな図（平面グラフ）になります。
+                <br><small>※通常の展開図と異なり、辺を切断しないので頂点や辺の数が増えません。</small>
+            </div>
+            
+            <div class="proof-step">
+                <strong>※値の変化</strong>
+                面を1つ取り除いたので、式の値は一時的に<br>
+                V - E + F = 1 になります。
+            </div>
+            
+            <div class="proof-step">
+                <strong>Step 2: 三角形に分割・削除</strong>
+                平面になった図形を三角形に分割し、端から消していきます。最後の三角形1つになるまで、V-E+F=1 の関係は保たれます。
+            </div>
+
+            <div class="proof-step">
+                <strong>結論</strong>
+                平面グラフで「1」になることが示せたので、最初に取り除いた面の分 (+1) を戻して、立体では「2」になります。
+            </div>
+        </div>
+    </div>
+
+    <div id="instructions">
+        マウス左クリック: カウント / 右ドラッグ: 回転 / ホイール: 拡大縮小<br>
+        <span style="color:#e74c3c">初期状態：面はすべてカウント済み</span>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        let scene, camera, renderer, controls;
+        let raycaster, mouse;
+        let polyGroup; 
+        
+        let currentShapeType = 'cube';
+        let currentMode = 'vertex';
+        let isPlanarMode = false;
+        const polyhedronStates = {};
+
+        // 3D状態の座標保存用
+        let originalPositions = {}; 
+
+        const COLORS = {
+            base: 0xdddddd,
+            vertexSelected: 0xe74c3c,
+            edgeSelected: 0x2ecc71,  
+            faceSelected: 0x3498db,
+            planarFace: 0xaaddff 
+        };
+
+        const shapeSelect = document.getElementById('shape-select');
+        const modeBtns = document.querySelectorAll('.mode-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const planarBtn = document.getElementById('planar-btn');
+        const formulaToggle = document.getElementById('toggle-formula');
+        const formulaDisplay = document.getElementById('formula-display');
+
+        window.switchTab = function(tabName) {
+            document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+                btn.classList.toggle('active', 
+                    (tabName === 'experiment' && i === 0) || (tabName === 'learning' && i === 1));
+            });
+            document.getElementById('experiment-panel').style.display = (tabName === 'experiment') ? 'block' : 'none';
+            document.getElementById('learning-panel').style.display = (tabName === 'learning') ? 'block' : 'none';
+        };
+
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf0f2f5);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(4, 4, 4);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(5, 10, 7);
+            scene.add(dirLight);
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('pointerdown', onPointerDown);
+
+            setupUI();
+            currentShapeType = shapeSelect.value;
+            createPolyhedron(currentShapeType);
+        }
+
+        function ensureStateExists(type) {
+            if (!polyhedronStates[type]) {
+                polyhedronStates[type] = {
+                    initialized: false,
+                    counts: { vertex: 0, edge: 0, face: 0 },
+                    clicked: { vertex: {}, edge: {}, face: {} }
+                };
+            }
+        }
+
+        function createPolyhedron(type) {
+            if (polyGroup) scene.remove(polyGroup);
+            polyGroup = new THREE.Group();
+            scene.add(polyGroup);
+            
+            currentShapeType = type;
+            ensureStateExists(type);
+
+            const state = polyhedronStates[type];
+            let geometry;
+            let scale = 2.0; // 少し大きめに
+
+            switch(type) {
+                case 'tetra': geometry = new THREE.TetrahedronGeometry(scale); break;
+                case 'cube': geometry = new THREE.BoxGeometry(scale*0.7, scale*0.7, scale*0.7); break;
+                case 'octa': geometry = new THREE.OctahedronGeometry(scale*0.8); break;
+                case 'dodeca': geometry = new THREE.DodecahedronGeometry(scale*0.8); break;
+                case 'icosa': geometry = new THREE.IcosahedronGeometry(scale*0.8); break;
+            }
+
+            // 頂点の重複をマージして整理
+            geometry =  mergeVertices(geometry);
+
+            // 初期頂点座標を保存（リセット用）
+            originalPositions[type] = geometry.attributes.position.array.slice();
+
+            // ---------------------
+            // 面 (Faces) の生成
+            // ---------------------
+            // Three.jsの標準Geometryから面ごとのメッシュを作成する
+            const faceMeshes = createSeparateFaceMeshes(geometry, polyGroup, type);
+
+            // ---------------------
+            // 頂点 (Vertices) の生成
+            // ---------------------
+            const posAttr = geometry.attributes.position;
+            for(let i=0; i<posAttr.count; i++) {
+                const v = new THREE.Vector3(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                const sphereGeom = new THREE.SphereGeometry(0.12, 16, 16);
+                const baseColor = (state.clicked.vertex[i]) ? COLORS.vertexSelected : COLORS.base;
+                const sphereMat = new THREE.MeshLambertMaterial({ color: baseColor });
+                const vertexMesh = new THREE.Mesh(sphereGeom, sphereMat);
+                vertexMesh.position.copy(v);
+                vertexMesh.userData = { type: 'vertex', index: i, counted: !!state.clicked.vertex[i], originalPos: v.clone() };
+                polyGroup.add(vertexMesh);
+            }
+
+            // ---------------------
+            // 辺 (Edges) の生成
+            // ---------------------
+            // 頂点インデックスに基づいてエッジを生成
+            const edges = new Set();
+            const indexAttr = geometry.index;
+            // 辺の重複を防ぐためのキー生成関数
+            const edgeKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+
+            if (indexAttr) {
+                for (let i = 0; i < indexAttr.count; i += 3) {
+                    const a = indexAttr.getX(i);
+                    const b = indexAttr.getY(i);
+                    const c = indexAttr.getZ(i);
+                    edges.add(edgeKey(a, b));
+                    edges.add(edgeKey(b, c));
+                    edges.add(edgeKey(c, a));
+                }
+            } else {
+                // Non-indexedの場合（自前で計算したgeometryなど）
+                // 今回は mergeVertices しているので index があるはずだが念の為
+                const count = posAttr.count;
+                for (let i = 0; i < count; i += 3) {
+                    edges.add(edgeKey(i, i+1));
+                    edges.add(edgeKey(i+1, i+2));
+                    edges.add(edgeKey(i+2, i));
+                }
+            }
+
+            let edgeIdx = 0;
+            edges.forEach(key => {
+                const [startIdx, endIdx] = key.split('_').map(Number);
+                const startPos = new THREE.Vector3(posAttr.getX(startIdx), posAttr.getY(startIdx), posAttr.getZ(startIdx));
+                const endPos = new THREE.Vector3(posAttr.getX(endIdx), posAttr.getY(endIdx), posAttr.getZ(endIdx));
+                
+                const edgeMesh = createCylinderEdge(startPos, endPos, 0.05);
+                edgeMesh.userData = { 
+                    type: 'edge', index: edgeIdx, 
+                    vStart: startIdx, vEnd: endIdx, // 頂点インデックスを保持（追従用）
+                    counted: false 
+                };
+
+                if (state.clicked.edge[edgeIdx]) {
+                    edgeMesh.userData.counted = true;
+                    edgeMesh.material.color.setHex(COLORS.edgeSelected);
+                }
+                polyGroup.add(edgeMesh);
+                edgeIdx++;
+            });
+
+            if (!state.initialized) state.initialized = true;
+
+            if (isPlanarMode) {
+                applyPlanarView(geometry);
+            } else {
+                restore3DView();
+            }
+
+            updateUI();
+        }
+
+        // 頂点をマージしてインデックス付きGeometryにするユーティリティ
+        function mergeVertices(geometry) {
+            geometry.deleteAttribute('normal');
+            geometry.deleteAttribute('uv');
+            // BufferGeometryUtils.mergeVertices の簡易版
+            // 頂点の重複削除はしていないが、ここでは単純にインデックス化されていないものをインデックス化する
+            // *標準のGeometryは頂点が重複していることがあるため、ユニークな頂点リストを作る*
+            const pos = geometry.attributes.position.array;
+            const uniqueVerts = [];
+            const indices = [];
+            const threshold = 0.001;
+
+            for(let i=0; i<pos.length; i+=3) {
+                const x=pos[i], y=pos[i+1], z=pos[i+2];
+                let found = -1;
+                for(let j=0; j<uniqueVerts.length; j+=3) {
+                    const dx=uniqueVerts[j]-x, dy=uniqueVerts[j+1]-y, dz=uniqueVerts[j+2]-z;
+                    if(dx*dx+dy*dy+dz*dz < threshold) { found = j/3; break; }
+                }
+                if(found === -1) {
+                    uniqueVerts.push(x, y, z);
+                    indices.push((uniqueVerts.length/3) - 1);
+                } else {
+                    indices.push(found);
+                }
+            }
+
+            const newGeom = new THREE.BufferGeometry();
+            newGeom.setAttribute('position', new THREE.Float32BufferAttribute(uniqueVerts, 3));
+            newGeom.setIndex(indices);
+            newGeom.computeVertexNormals();
+            return newGeom;
+        }
+
+        function createSeparateFaceMeshes(geometry, group, type) {
+            const index = geometry.index;
+            const pos = geometry.attributes.position;
+            const meshes = [];
+            const state = polyhedronStates[type];
+
+            // ポリゴンの三角形リストを取得
+            // 面ごとに分割するのは難易度が高い（四角形が三角形2つになるため）
+            // 簡易的に「法線が同じ連続する三角形」を1つの面とみなす処理
+            const facesInfo = []; // { normal, indices: [] }
+
+            for (let i = 0; i < index.count; i += 3) {
+                const a = index.getX(i);
+                const b = index.getY(i);
+                const c = index.getZ(i);
+
+                // 三角形の法線計算
+                const vA = new THREE.Vector3(pos.getX(a), pos.getY(a), pos.getZ(a));
+                const vB = new THREE.Vector3(pos.getX(b), pos.getY(b), pos.getZ(b));
+                const vC = new THREE.Vector3(pos.getX(c), pos.getY(c), pos.getZ(c));
+                const cb = new THREE.Vector3().subVectors(vC, vB);
+                const ab = new THREE.Vector3().subVectors(vA, vB);
+                const normal = new THREE.Vector3().crossVectors(cb, ab).normalize();
+
+                // 既存の面と同じ向きかチェック
+                let foundFace = null;
+                for(let f of facesInfo) {
+                    if (f.normal.dot(normal) > 0.99) { foundFace = f; break; }
+                }
+
+                if(foundFace) {
+                    foundFace.indices.push(a, b, c);
+                } else {
+                    facesInfo.push({ normal: normal, indices: [a, b, c] });
+                }
+            }
+
+            // 各面のMesh作成
+            facesInfo.forEach((f, idx) => {
+                const faceGeom = new THREE.BufferGeometry();
+                // この面で使用される頂点だけを抽出するのは複雑なので、
+                // 全頂点を渡してインデックスだけで描画する
+                faceGeom.setAttribute('position', pos);
+                faceGeom.setIndex(f.indices);
+                faceGeom.computeVertexNormals();
+
+                let isCounted = false;
+                if (!state.initialized) {
+                    isCounted = true;
+                    state.clicked.face[idx] = true;
+                    state.counts.face++; 
+                } else {
+                    isCounted = !!state.clicked.face[idx];
+                }
+
+                const color = isCounted ? COLORS.faceSelected : 0xffffff;
+                const mat = new THREE.MeshLambertMaterial({ 
+                    color: color,
+                    side: THREE.DoubleSide,
+                    transparent: true, opacity: 0.9,
+                    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1
+                });
+
+                const mesh = new THREE.Mesh(faceGeom, mat);
+                mesh.userData = { type: 'face', index: idx, counted: isCounted, indices: f.indices, normal: f.normal };
+                group.add(mesh);
+                meshes.push(mesh);
+            });
+            return meshes;
+        }
+
+        // --- 平面グラフ（シュレーゲル図）化：物理的な頂点移動 ---
+        function applyPlanarView(geometry) {
+            const state = polyhedronStates[currentShapeType];
+            
+            // 削除する面 (Index 0) を探す
+            // polyGroup内のFace Meshを探す
+            const faces = polyGroup.children.filter(c => c.userData.type === 'face');
+            const removedFace = faces[0];
+
+            if(!removedFace) return;
+
+            // 数値上の削除処理
+            if (state.clicked.face[0]) {
+                state.counts.face--; 
+                state.clicked.face[0] = false; 
+            }
+            removedFace.visible = false;
+
+            // --- 射影計算 (Schlegel Projection) ---
+            // 1. 削除する面の中心と法線を計算
+            const posAttr = geometry.attributes.position;
+            const removedIndices = removedFace.userData.indices;
+            let center = new THREE.Vector3();
+            let count = 0;
+            // 重複除外しながら中心計算
+            const uniqueIndices = [...new Set(removedIndices)];
+            uniqueIndices.forEach(idx => {
+                center.add(new THREE.Vector3(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx)));
+            });
+            center.divideScalar(uniqueIndices.length);
+            
+            const normal = removedFace.userData.normal.clone().normalize();
+
+            // 2. 射影の原点（視点）を決める
+            // 削除面の中心から、法線方向に少し浮いた位置
+            const projectOrigin = center.clone().add(normal.clone().multiplyScalar(0.8));
+
+            // 3. 射影面を決める
+            // 削除面の中心から、法線逆方向に少し離れた平面
+            // ここでは簡単のため、削除面そのものを基準にしつつ、スケーリングで調整するアプローチをとる
+            // より簡単な方法：
+            // 全頂点に対して、「視点」から「頂点」へのベクトルを引き、ある平面との交点を求める
+            
+            // 視点座標系を作成（LookAt的な行列）
+            const up = new THREE.Vector3(0, 1, 0);
+            if (Math.abs(normal.y) > 0.9) up.set(0, 0, 1);
+            const m = new THREE.Matrix4().lookAt(projectOrigin, center, up); // 視点から中心を見る回転
+            
+            const newPositions = [];
+
+            for(let i=0; i<posAttr.count; i++) {
+                const v = new THREE.Vector3(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                
+                // 削除面の頂点かどうかチェック（これらは外枠になる）
+                if (uniqueIndices.includes(i)) {
+                    // 外枠はそのままの形状を維持したいが、平面にするためZを潰す必要がある
+                    // ここでは全頂点を同じアルゴリズムで飛ばす
+                }
+
+                // 射影計算: 
+                // vLocal = 視点から見たローカル座標
+                // vLocal.z が奥行き。
+                const vRel = v.clone().sub(projectOrigin);
+                vRel.applyMatrix4(m); // 回転してZ軸方向に向ける
+
+                // Stereographic-like projection
+                // zが正の方向（奥）にあるとして、
+                // x' = x / z, y' = y / z
+                // ただし0除算回避のため調整
+                const dist = vRel.z; 
+                const scale = 3.0 / Math.max(0.1, dist); 
+                
+                const x2 = vRel.x * scale;
+                const y2 = vRel.y * scale;
+                
+                newPositions.push(new THREE.Vector3(x2, y2, 0)); // Zは0で完全平面化
+            }
+
+            // 4. 全オブジェクトの座標更新
+            updateAllPositions(newPositions);
+
+            // 5. 表示調整
+            // 真上から見る（Orthographicに近い設定にするが、すでにZ=0なので通常のカメラでOK）
+            controls.enabled = false;
+            
+            // カメラをZ軸上に移動して見下ろす
+            const box = new THREE.Box3().setFromPoints(newPositions);
+            const size = box.getSize(new THREE.Vector3()).length();
+            const center2 = box.getCenter(new THREE.Vector3());
+            
+            camera.position.set(center2.x, center2.y, size + 2);
+            camera.lookAt(center2.x, center2.y, 0);
+            camera.fov = 45;
+            camera.updateProjectionMatrix();
+
+            // マテリアルをフラットな図形用に変更
+            polyGroup.children.forEach(child => {
+                if (child.userData.type === 'face' && child !== removedFace) {
+                    child.material = new THREE.MeshBasicMaterial({
+                        color: child.userData.originalColor || COLORS.faceSelected,
+                        side: THREE.DoubleSide,
+                        transparent: true, opacity: 0.5,
+                        depthTest: false // 重なり順を無視してベタ塗り
+                    });
+                }
+                if (child.userData.type === 'edge') {
+                    child.material = new THREE.MeshBasicMaterial({ color: 0x333333, depthTest: false });
+                }
+                if (child.userData.type === 'vertex') {
+                    child.material = new THREE.MeshBasicMaterial({ color: child.material.color, depthTest: false });
+                }
+            });
+        }
+
+        function restore3DView() {
+            const state = polyhedronStates[currentShapeType];
+            
+            // 削除面を復活
+            const faces = polyGroup.children.filter(c => c.userData.type === 'face');
+            const removedFace = faces[0];
+            if (removedFace) {
+                removedFace.visible = true;
+                if (!state.clicked.face[0]) {
+                    state.counts.face++;
+                    state.clicked.face[0] = true;
+                }
+            }
+
+            // 座標を元に戻す
+            const geometry = polyGroup.children.find(c => c.userData.type === 'vertex').geometry; // 参照用になんでもいい
+            // リセットしたいが、メモリ上の originalPositions を使う
+            const originalPosArray = originalPositions[currentShapeType];
+            const restoredPositions = [];
+            for(let i=0; i<originalPosArray.length; i+=3) {
+                restoredPositions.push(new THREE.Vector3(originalPosArray[i], originalPosArray[i+1], originalPosArray[i+2]));
+            }
+
+            updateAllPositions(restoredPositions);
+
+            controls.enabled = true;
+            // カメラリセット
+            camera.position.set(4, 4, 4);
+            camera.lookAt(0,0,0);
+            
+            // マテリアルを3D用に戻す
+            polyGroup.children.forEach(child => {
+                if (child.userData.type === 'face') {
+                    const color = state.clicked.face[child.userData.index] ? COLORS.faceSelected : 0xffffff;
+                    child.material = new THREE.MeshLambertMaterial({
+                        color: color,
+                        side: THREE.DoubleSide,
+                        transparent: true, opacity: 0.9,
+                        polygonOffset: true, polygonOffsetFactor: 1
+                    });
+                }
+                if (child.userData.type === 'edge') {
+                    child.material.color.setHex(state.clicked.edge[child.userData.index] ? COLORS.edgeSelected : 0x888888);
+                    child.material = new THREE.MeshBasicMaterial({ color: child.material.color });
+                }
+                if (child.userData.type === 'vertex') {
+                     child.material = new THREE.MeshLambertMaterial({ color: child.material.color });
+                }
+            });
+        }
+
+        function updateAllPositions(newPosList) {
+            // 頂点メッシュの移動
+            polyGroup.children.forEach(child => {
+                if (child.userData.type === 'vertex') {
+                    const idx = child.userData.index;
+                    if(newPosList[idx]) child.position.copy(newPosList[idx]);
+                }
+            });
+
+            // 辺（シリンダー）の移動・変形
+            polyGroup.children.forEach(child => {
+                if (child.userData.type === 'edge') {
+                    const p1 = newPosList[child.userData.vStart];
+                    const p2 = newPosList[child.userData.vEnd];
+                    updateCylinderEdge(child, p1, p2);
+                }
+            });
+
+            // 面の頂点更新
+            polyGroup.children.forEach(child => {
+                if (child.userData.type === 'face') {
+                    const geom = child.geometry;
+                    const pos = geom.attributes.position;
+                    // 全頂点リストを更新
+                    for(let i=0; i<newPosList.length; i++) {
+                        pos.setXYZ(i, newPosList[i].x, newPosList[i].y, newPosList[i].z);
+                    }
+                    pos.needsUpdate = true;
+                }
+            });
+        }
+
+        function createCylinderEdge(point1, point2, thickness) {
+            const direction = new THREE.Vector3().subVectors(point2, point1);
+            const edgeGeom = new THREE.CylinderGeometry(thickness, thickness, 1, 8, 1);
+            edgeGeom.translate(0, 0.5, 0); // ピボットを端に
+            edgeGeom.rotateX(Math.PI / 2); // Z軸向きへ
+            
+            const edgeMat = new THREE.MeshBasicMaterial({ color: 0x888888 }); 
+            const edge = new THREE.Mesh(edgeGeom, edgeMat);
+            updateCylinderEdge(edge, point1, point2);
+            return edge;
+        }
+
+        function updateCylinderEdge(mesh, p1, p2) {
+            mesh.position.copy(p1);
+            mesh.lookAt(p2);
+            const dist = p1.distanceTo(p2);
+            mesh.scale.set(1, 1, dist); // Zスケールで長さを調整
+        }
+
+        function setupUI() {
+            shapeSelect.addEventListener('change', (e) => {
+                isPlanarMode = false; 
+                planarBtn.classList.remove('active');
+                planarBtn.innerHTML = "平面グラフ化<br><small>(面を1つ削除して平面射影)</small>";
+                controls.enabled = true; 
+                createPolyhedron(e.target.value);
+            });
+            
+            modeBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    modeBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentMode = btn.dataset.mode;
+                });
+            });
+
+            resetBtn.addEventListener('click', () => {
+                polyhedronStates[currentShapeType] = null;
+                createPolyhedron(currentShapeType);
+            });
+
+            formulaToggle.addEventListener('change', (e) => {
+                formulaDisplay.style.display = e.target.checked ? 'block' : 'none';
+            });
+
+            planarBtn.addEventListener('click', () => {
+                isPlanarMode = !isPlanarMode;
+                if (isPlanarMode) {
+                    planarBtn.classList.add('active');
+                    planarBtn.innerHTML = "3Dビューに戻す<br><small>(面を復元)</small>";
+                    // すでにオブジェクトはあるので、ViewModeだけ切り替え
+                    const geom = polyGroup.children.find(c => c.userData.type === 'vertex').geometry; 
+                    // 実際にはcreatePolyhedronを経由せずに直接切り替えたいが、
+                    // 状態整合性のため createPolyhedron 内で分岐させるのが安全
+                    // ここでは直接関数を呼ぶ
+                    applyPlanarView(polyGroup.children.find(c => c.userData.type === 'face').geometry); // geometry参照用
+                    updateUI();
+                } else {
+                    planarBtn.classList.remove('active');
+                    planarBtn.innerHTML = "平面グラフ化<br><small>(面を1つ削除して平面射影)</small>";
+                    restore3DView();
+                    updateUI();
+                }
+            });
+        }
+
+        function onPointerDown(event) {
+            if(event.target.closest('#ui-container')) return;
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const visibleChildren = polyGroup.children.filter(c => c.visible);
+            // 判定精度を上げるため、Planarモード時は深度テストを考慮
+            const intersects = raycaster.intersectObjects(visibleChildren, false);
+            
+            // 一番手前のものを取得
+            const hit = intersects.find(obj => obj.object.userData.type === currentMode);
+
+            if (hit) {
+                const obj = hit.object;
+                // 重複クリック防止
+                const state = polyhedronStates[currentShapeType];
+                const idx = obj.userData.index;
+                const alreadyCounted = state.clicked[currentMode][idx];
+
+                if (!alreadyCounted) {
+                    let targetColor;
+                    if(currentMode === 'vertex') targetColor = COLORS.vertexSelected;
+                    if(currentMode === 'edge') targetColor = COLORS.edgeSelected;
+                    if(currentMode === 'face') targetColor = COLORS.faceSelected;
+                    
+                    obj.material.color.setHex(targetColor);
+
+                    state.counts[currentMode]++;
+                    state.clicked[currentMode][idx] = true;
+
+                    updateUI();
+                }
+            }
+        }
+
+        function updateUI() {
+            const state = polyhedronStates[currentShapeType];
+            if (!state) return;
+
+            document.getElementById('val-v').textContent = state.counts.vertex;
+            document.getElementById('val-e').textContent = state.counts.edge;
+            document.getElementById('val-f').textContent = state.counts.face;
+
+            const calc = state.counts.vertex - state.counts.edge + state.counts.face;
+            const displayEl = document.getElementById('formula-display');
+            
+            let suffix = "";
+            let className = "";
+
+            if (isPlanarMode) {
+                if (calc === 1) {
+                    suffix = " (平面グラフで成立)";
+                    className = "result-match";
+                } else {
+                    suffix = " (面を1つ減らしたので 1 になるはず)";
+                    className = "result-warning";
+                }
+            } else {
+                if (calc === 2) {
+                    suffix = " (成立！)";
+                    className = "result-match";
+                }
+            }
+            
+            displayEl.innerHTML = `V(${state.counts.vertex}) - E(${state.counts.edge}) + F(${state.counts.face}) = ${calc}<br><small>${suffix}</small>`;
+            
+            displayEl.className = "formula-box"; 
+            if (className) displayEl.classList.add(className);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
